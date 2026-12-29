@@ -11,9 +11,9 @@ Linux Remote captures the existing DRM display of a compatible ARM64 board. Keep
 | DRM/KMS → RGB + NV12 composition → JPEG | Authenticated loopback stream via ADB | TurboJPEG → SDL2 window |
 | Optional uinput keyboard and mouse | Control messages with a release watchdog | Board, display, resolution and FPS menus |
 
-## Try the 0.4.0 preview
+## Try the 0.4.1 preview
 
-This GitHub preview provides **source code**. For a local portable build, extract the entire folder and open **LinuxRemote-Windows-x64.exe** or **LinuxRemote-Ubuntu-x64**. On Ubuntu, allow execution in the file properties if needed. Connect the USB data cable, authorize ADB, choose the board and active output, then click **開始連線**. The launcher is in Traditional Chinese. No configuration file is required.
+[Download a portable build](https://github.com/anan1999/linux-remote/releases/latest) for your operating system. For the combined ZIP, extract the entire folder and open **LinuxRemote-Windows-x64.exe** or **LinuxRemote-Ubuntu-x64**. On Ubuntu, allow execution in the file properties if needed. Connect the USB data cable, authorize ADB, choose the board and active output, then click **開始連線**. The launcher is in Traditional Chinese. No configuration file is required.
 
 Use 720p / 30 FPS first. Original resolution preserves dimensions and uses lossy JPEG quality 85. The selected rate is a ceiling. Run a separate viewer per board. Only one capture session can own a board.
 
@@ -25,7 +25,7 @@ Use 720p / 30 FPS first. Original resolution preserves dimensions and uses lossy
 | F11 | Toggle fullscreen |
 | Esc | Release keyboard and mouse, then click to resume |
 
-Screenshots and recordings go to **LinuxRemote** in your home folder. Recording reuses displayed JPEG frames with variable timestamps. A resolution change ends the recording. Check available storage before recording. The diagnostics button exports local numeric counters and a status category, excluding raw logs, serials, screenshots and paths.
+Screenshots and recordings go to **LinuxRemote** in your home folder. Recording reuses displayed JPEG frames with variable timestamps. A resolution change ends the recording. Disk writes run on a dedicated worker. If the eight-job queue fills, recording drops frames to keep the viewer responsive. Check available storage before recording. The diagnostics button exports local numeric counters and a status category, excluding raw logs, serials, screenshots and paths.
 
 ## Compatibility
 
@@ -47,7 +47,7 @@ Hardware H.264 is experimental and outside the standard launcher. The earlier 25
 
 ## 繁體中文
 
-將開發板的 Linux 桌面透過 USB 顯示在 Windows 或 Ubuntu，可直接操作自己的 AP。這個倉庫提供原始碼，建置步驟見 [DEVELOPMENT.md](DEVELOPMENT.md)。
+將開發板的 Linux 桌面透過 USB 顯示在 Windows 或 Ubuntu，可直接操作自己的 AP。[下載可攜版](https://github.com/anan1999/linux-remote/releases/latest)，建置步驟見 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 1. 完整解壓可攜包，插上 USB 資料線，確認已授權 ADB。
 2. 雙擊符合電腦系統的啟動檔，選板子、螢幕、更新率與解析度，按「開始連線」。

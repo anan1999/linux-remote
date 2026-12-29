@@ -38,6 +38,10 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $doc) -Destination $destination
     }
     Copy-Item -LiteralPath (Join-Path $SdlFolder 'SDL2.dll') -Destination $destination
+    $pythonLicense = python -c "import sys; print(sys.base_prefix + '/LICENSE.txt')"
+    $pillowLicense = python -c "import importlib.metadata as m; print(next(f.locate() for f in m.files('pillow') if f.name=='LICENSE'))"
+    Copy-Item -LiteralPath $pythonLicense -Destination (Join-Path $destination 'LICENSE-Python.txt')
+    Copy-Item -LiteralPath $pillowLicense -Destination (Join-Path $destination 'LICENSE-Pillow.txt')
     $jpegRuntime = Join-Path $output 'jpeg-runtime'
     Copy-Item -LiteralPath (Join-Path $jpegRuntime 'bin\turbojpeg.dll') -Destination $destination
     Copy-Item -LiteralPath (Join-Path $jpegRuntime 'doc\LICENSE.md') -Destination (Join-Path $destination 'LICENSE-libjpeg-turbo.md')

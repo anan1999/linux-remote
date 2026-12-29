@@ -12,7 +12,8 @@ from collections import deque
 from PIL import Image
 from stream_protocol import read_frame,ReconnectDelay
 from drm_capture import APP_VERSION
-from session_tools import health, LABELS, Recording
+from session_tools import health, LABELS
+from viewer_workers import InputMailbox, MediaWriter
 from native_jpeg import NativeJPEG
 from host_runtime import library_paths
 
@@ -99,7 +100,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
     stopped=threading.Event();raw=queue.Queue(maxsize=16 if video_codec=="h264" else 1);decoded=queue.Queue(maxsize=1)
     buffers=queue.Queue(maxsize=4)
     for _ in range(4):buffers.put(None)
-    commands=queue.Queue(maxsize=256);movement=[None];movement_lock=threading.Lock()
+    commands=InputMailbox()
     received=deque(maxlen=180);decoded_times=deque(maxlen=180);rendered=deque(maxlen=180)
     metrics={'received_frames':0,'decoded_frames':0,'rendered_frames':0,'dropped_before_decode':0,'dropped_before_render':0}
     state={'enabled':False,'keys':set(),'buttons':set(),'fullscreen':False,'target_fps':initial_fps,'error':''}
@@ -110,35 +111,13 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
     metrics.update(decode_errors=0,video_reconnects=0,heartbeats=0,input_errors=0)
 
     state.update(decode_error='', latest_arrival=None)
-    last_present = pending_since = last_arrival = last_jpeg = movie = None
+    last_present = pending_since = last_arrival = last_jpeg = None
+    writer = MediaWriter()
     retry_at = 0
     notice, notice_until = '', 0
 
     def media(record):
-        nonlocal movie, notice, notice_until
-        try:
-            if record and movie:
-                current, movie = movie, None
-                try:current.frame(last_jpeg, (width,height))
-                finally:current.close()
-                notice = '錄影已儲存'
-            elif not last_jpeg or video_codec != 'jpeg':
-                notice = '請等待 JPEG 畫面'
-            else:
-                folder = Path.home() / 'LinuxRemote'
-                folder.mkdir(exist_ok=True)
-                name = time.strftime('%Y%m%d-%H%M%S-') + str(time.time_ns()%1000000000)
-                if record:
-                    movie = Recording(folder/(name+'.mkv'), (width,height))
-                    movie.frame(last_jpeg, (width,height))
-                    notice = '錄影中 · F10 停止'
-                else:
-                    with (folder/(name+'.jpg')).open('xb') as handle:
-                        handle.write(last_jpeg)
-                    notice = '截圖已存入 ~/LinuxRemote'
-        except (OSError, ValueError) as exc:
-            notice = str(exc)
-        notice_until = time.monotonic()+3
+        writer.action(record,last_jpeg,(width,height))
 
     def interrupt_stream():
         with stream_lock:stream=active_stream[0]
@@ -147,17 +126,10 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
             except (AttributeError,OSError):pass
 
     def enqueue(event):
-        with movement_lock:
-            if event.get('type')=='pointer' and 'button' not in event:
-                movement[0]=event;return
-            if event.get('type') in ('release','pointer','wheel'):movement[0]=None
-        try:commands.put_nowait(event)
-        except queue.Full:
-            state['enabled']=False;state['error']='Input queue full; control released'
-            while not commands.empty():
-                try:commands.get_nowait()
-                except queue.Empty:break
-            commands.put_nowait({'type':'release'})
+        if not commands.put(event):
+            state['enabled']=False
+            state['transport_failed']=True
+            state['error']='Input queue full; control released'
 
     def release():
         state['keys'].clear();state['buttons'].clear();enqueue({'type':'release'})
@@ -174,10 +146,8 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
     def sender():
         needs_release=False
         while not stopped.is_set():
-            try:event=commands.get(timeout=.002)
-            except queue.Empty:
-                with movement_lock:event=movement[0];movement[0]=None
-                if event is None:continue
+            event=commands.get()
+            if event is None:break
             try:
                 if needs_release:
                     request('/input',{'type':'release'})
@@ -187,10 +157,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
             except Exception as exc:
                 state['error']='Input connection: '+str(exc)
                 state['enabled']=False;state['transport_failed']=True;needs_release=True;metrics['input_errors']+=1
-                while not commands.empty():
-                    try:commands.get_nowait()
-                    except queue.Empty:break
-                with movement_lock:movement[0]=None
+                commands.put({'type':'release'})
                 stopped.wait(.3)
 
     def status_reader():
@@ -383,13 +350,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
                 pending_since=None
                 state['decode_error']=''
                 last_jpeg=encoded if video_codec=='jpeg' else None
-                if movie:
-                    try:movie.frame(encoded,size)
-                    except (ValueError,OSError) as exc:
-                        notice,notice_until=str(exc),now+4
-                        try:movie.close()
-                        except OSError:pass
-                        movie=None
+                writer.frame(last_jpeg,size)
                 rendered.append(time.perf_counter());metrics['rendered_frames']+=1
                 metrics['upload_present_ms']=(time.perf_counter()-upload)*1000
                 metrics['receive_to_present_ms']=(time.perf_counter()-arrived)*1000
@@ -400,28 +361,25 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
                     values=[stamp for stamp in list(samples) if now-stamp<=2];metrics[name]=(len(values)-1)/(values[-1]-values[0]) if len(values)>1 and now-values[-1]<2 else 0
                 freshness=now-received[-1] if received else 999
                 control='僅觀看' if view_only else '控制中' if state['enabled'] else '點擊恢復控制'
-                label=(f'{metrics["rendered_fps"]:.1f} FPS · {width}×{height} · {control}') if freshness<2 else (
-                    '畫面暫停：'+state['remote_error'] if state['remote_error'] else
-                    '已連線 · 畫面未變更' if now-state['last_packet']<3 else '串流中斷，重新連線中…')
+                label=f'{metrics["rendered_fps"]:.1f} FPS · {width}×{height} · {control}'
+                message=writer.poll()
+                if message:notice,notice_until=message,now+3
+                metrics['recording_drops']=writer.dropped
                 if status != 'ready':label=LABELS[status]
                 elif freshness>=2:label='已連線 · 靜態畫面 · '+control
-                if movie:label+=' · REC'
+                if writer.active:label+=' · REC'
                 if now<notice_until:label+=' · '+notice
                 metrics['health']=status
                 set_title(window,(f'Linux Remote {APP_VERSION} — {serial} | {label} | F11 全螢幕 · F8 30/60 FPS · Esc 釋放').encode())
                 metrics['last_error']=state['remote_error'] or state['decode_error'] or state['error']
-                if ui:ui.live(label,metrics.copy(),bool(movie))
+                if ui:ui.live(label,metrics.copy(),bool(writer.active))
                 if metrics_file:
                     path=Path(metrics_file);path.parent.mkdir(parents=True,exist_ok=True)
                     temporary=path.with_suffix('.tmp');temporary.write_text(json.dumps(metrics,indent=2));temporary.replace(path)
                 next_status=now+1
     finally:
         stopped.set()
-        if movie:
-            try:
-                if last_jpeg:movie.frame(last_jpeg,(width,height))
-                movie.close()
-            except (ValueError,OSError):pass
+        commands.close()
         interrupt_stream()
         for worker in workers:worker.join(4)
         try:request('/input',{'type':'release'})
@@ -430,5 +388,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
         if renderer:destroy_renderer(renderer)
         if window:destroy_window(window)
         quit_sdl()
+        if not writer.close(last_jpeg,(width,height)):
+            raise RuntimeError("錄影寫入逾時，請檢查磁碟。")
     return outcome or ('close',None)
 

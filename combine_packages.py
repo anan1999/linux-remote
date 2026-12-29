@@ -7,6 +7,8 @@ import zipfile
 import hashlib
 import json
 import subprocess
+import os
+import re
 
 
 VERSION=(Path(__file__).parent/'VERSION').read_text().strip()
@@ -77,6 +79,8 @@ def main():
         raise ValueError('Windows and Ubuntu capture helpers differ; rebuild both from the same source')
     commit=subprocess.run(['git','-C',str(Path(__file__).parent),'rev-parse','HEAD'],
         capture_output=True,text=True,check=True).stdout.strip()
+    commit=os.environ.get('LINUX_REMOTE_PUBLIC_COMMIT',commit)
+    if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Invalid source SHA')
     (stage/'RELEASE.json').write_text(json.dumps({'version':VERSION,'source_commit':commit,
         'sha256':hashes},indent=2),encoding='utf-8')
     destination=output/'LinuxRemote-Windows-Ubuntu.zip'

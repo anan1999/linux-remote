@@ -22,6 +22,6 @@ The diagnostic command prints identifiers locally. Avoid posting its raw output.
 
 1. On Ubuntu x64 place the host libturbojpeg.so.0 in runtime/ and install system ADB, SDL2, Tk, Pillow and pip. Run python3 build_ubuntu.py. Archive with tar -C ubuntu-build/dist -czf ubuntu-portable.tar.gz LinuxRemote.
 2. On Windows put the x64 libjpeg-turbo distribution under outputs/jpeg-runtime, including bin and doc. Run build.ps1 with -AdbFolder, -SdlFolder and the cross compiler options above. Both builds must use the same capture helper bytes.
-3. Put ubuntu-portable.tar.gz under outputs/ on Windows. From a clean Git checkout run python combine_packages.py. It refuses an existing staging directory. Verify RELEASE.json, both executables, Ubuntu execute bits and applicable third-party notices before distribution.
+3. Put ubuntu-portable.tar.gz under outputs/ on Windows. From a clean Git checkout run python combine_packages.py. It refuses an existing staging directory. When packaging from a private mirror, set LINUX_REMOTE_PUBLIC_COMMIT to the verified public source SHA. Verify RELEASE.json, both executables, Ubuntu execute bits and applicable third-party notices before distribution.
 
 The host test suite uses real TurboJPEG when available. Linux-only tests exercise loopback HTTP, input watchdog, ownership and compositor loss. The CI workflow checks code without requiring a board. Test static content, video overlays, unplug and reconnect, input release and temperature on the actual target before relying on a new BSP.

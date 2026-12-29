@@ -30,7 +30,7 @@ LABELS = dict(paused='已最小化', capture='板端擷取暫停', offline='USB 
 
 def export_report(path, metrics):
     keys = ('received_fps decoded_fps rendered_fps remote_temperature remote_cpu_percent '
-            'receive_to_present_ms width height video_reconnects input_errors decode_errors '
+            'receive_to_present_ms width height video_reconnects input_errors decode_errors recording_drops '
             'dropped_before_render dropped_before_decode heartbeats remote_capture_attempts '
             'remote_unchanged_frames').split()
     data = {k: round(metrics[k], 2) for k in keys
@@ -52,9 +52,9 @@ def element(tag, value):
 
 class Recording:
     """One Matroska cluster per keyframe. Reuse JPEG bytes without re-encoding."""
-    def __init__(self, path, size):
+    def __init__(self, path, size, started=None):
         self.size = size
-        self.started = time.monotonic()
+        self.started = time.monotonic() if started is None else started
         self.last = -1
         header = (element('4286', 1) + element('42f7', 1) + element('42f2', 4)
                   + element('42f3', 8) + element('4282', b'matroska')
@@ -71,10 +71,11 @@ class Recording:
             self.close()
             raise
 
-    def frame(self, jpeg, size):
+    def frame(self, jpeg, size, stamp=None):
         if size != self.size:
             raise ValueError('解析度改變，已停止錄影')
-        ms = max(self.last+1, int((time.monotonic()-self.started)*1000))
+        stamp = time.monotonic() if stamp is None else stamp
+        ms = max(self.last+1, int((stamp-self.started)*1000))
         self.last = ms
         block = struct.pack('>BhB', 129, 0, 128) + jpeg
         self.file.write(element('1f43b675', element('e7', ms) + element('a3', block)))

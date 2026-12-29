@@ -33,13 +33,13 @@ def main():
     licenses=destination/'licenses-ubuntu';licenses.mkdir(exist_ok=True)
     packages={'adb','libadb','android-libadb','android-libbase','android-liblog','android-libcutils',
         'android-libcrypto-utils','android-libboringssl','libsdl2-2.0-0','libturbojpeg',
-        'python3.10','python3-pil','python3-tk','tk8.6','tcl8.6','libtk8.6','libtcl8.6'}
+        'libstdc++6','libssl3','libffi8','python3.10','python3-pil','python3-tk','tk8.6','tcl8.6','libtk8.6','libtcl8.6'}
     # Map the bundled shared libraries to installed distro package notices.
     listing=subprocess.run(['ldconfig','-p'],capture_output=True,text=True,check=True).stdout
     for line in listing.splitlines():
         fields=line.split()
         if '=>' not in fields or not (destination/'_ubuntu'/fields[0]).exists():continue
-        result=subprocess.run(['dpkg-query','-S',fields[-1]],capture_output=True,text=True)
+        result=subprocess.run(['dpkg-query','-S',fields[-1],str(Path(fields[-1]).resolve())],capture_output=True,text=True)
         for match in result.stdout.splitlines():
             packages.add(match.split(': ',1)[0].split(':',1)[0])
     for package in packages:
