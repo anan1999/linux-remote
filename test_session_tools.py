@@ -11,6 +11,11 @@ from test_device_support import capabilities
 
 
 class SessionTests(unittest.TestCase):
+    def test_headless_diagnostics_never_open_tk(self):
+        import launch
+        with patch.object(launch.sys,'platform','linux'), patch.object(launch.sys,'frozen',True,create=True), patch.dict(launch.os.environ,{},clear=True):
+            self.assertFalse(launch.dialog_available())
+
     def test_static_desktop_and_dead_transport(self):
         state = dict(paused=False, remote_error='', last_packet=99)
         self.assertEqual(health(100,state,1,None),'ready')

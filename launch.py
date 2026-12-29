@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run from Windows with Python 3 and adb on PATH; Ctrl+C stops the session."""
 import argparse
+import os
 import json
 import http.client
 from pathlib import Path
@@ -16,6 +17,10 @@ import urllib.request
 import webbrowser
 from device_support import discover, resolve_adb, resolve_runtime, probe_device,restore_forward
 from drm_capture import APP_VERSION
+
+
+def dialog_available():
+    return getattr(sys,'frozen',False) and (sys.platform=='win32' or bool(os.environ.get('DISPLAY')))
 
 
 def main():
@@ -39,6 +44,8 @@ def main():
     parser.add_argument('--fps',type=int,choices=(30,60),default=30)
     parser.add_argument('--max-size',type=int,choices=(0,1280),default=1280)
     parser.add_argument('--view-only',action='store_true')
+    if sys.stdout is None and '--version' in sys.argv[1:]:
+        return
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     bundle = Path(sys.executable).parent if getattr(sys,'frozen',False) else root
@@ -99,7 +106,7 @@ def main():
         report=json.dumps({'serial':args.serial,'capabilities':info,
             'note':'Read-only preflight passed; actual DRM format and capture require a normal connection.'},indent=2)
         print(report)
-        if getattr(sys,'frozen',False):
+        if dialog_available() and sys.stdout is None:
             from tkinter import messagebox
             messagebox.showinfo('Linux remote capability check',report)
         return
@@ -370,8 +377,8 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as exc:
-        if getattr(sys,'frozen',False):
+        if dialog_available():
             from tkinter import messagebox
-            messagebox.showerror('AIX Linux Remote',str(exc))
+            messagebox.showerror('Linux Remote',str(exc))
         else:
             raise
