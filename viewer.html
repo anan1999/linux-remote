@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIX Linux Remote</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151e;color:#e4eaf4;font:15px system-ui,sans-serif}header{padding:18px 24px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#192231}h1{font-size:20px;margin:0}button{background:#61d9b3;color:#10241c;border:0;border-radius:7px;padding:10px 15px;cursor:pointer}button.secondary{background:#344357;color:white}main{padding:20px;max-width:1600px;margin:auto}p{color:#b8c5d8;line-height:1.6}#screen{display:block;max-width:100%;max-height:75vh;margin:auto;background:#080b10;outline:none;border:1px solid #344357}#status{margin-left:auto;color:#a7dcca}.tag{font-size:12px;color:#bbcada}#error{color:#ffb7a9;min-height:24px}footer{font-size:13px;color:#92a3ba;margin-top:16px}
+</style>
+<header><h1>AIX Linux Remote</h1><span class="tag">USB · 1080p 即時串流</span><span id="status">連線中…</span></header>
+<main><button id="control">開始鍵鼠控制</button> <button class="secondary" id="pause">暫停畫面</button> <button class="secondary" id="full">全螢幕</button>
+<p>按「開始鍵鼠控制」後移動滑鼠來操作 Linux 桌面。按 <b>Esc</b> 釋放滑鼠與鍵盤。使用連續畫面串流，按住鍵或拖曳時仍持續更新；部分 Windows／瀏覽器快捷鍵會由本機攔截。</p>
+<p id="modehint">若瀏覽器無法鎖定滑鼠，會自動改用觸控板模式：在畫面內移動滑鼠來移動 Linux 游標，移出畫面可重新定位本機滑鼠。</p>
+<div id="error"></div><img id="screen" tabindex="0" alt="等待 Linux 桌面畫面">
+<footer>直接擷取主螢幕，以最新畫面優先傳輸。尚未提供音訊、剪貼簿或中文輸入法同步。</footer></main>
+<script>
+const token=location.hash.slice(1)||sessionStorage.getItem('aix-token')||'';
+if(token)sessionStorage.setItem('aix-token',token);history.replaceState(null,'',location.pathname);
+const screen=document.querySelector('#screen'),status=document.querySelector('#status'),error=document.querySelector('#error');
+let paused=false,fallback=false,dragging=false,queue=Promise.resolve(),dx=0,dy=0,lastURL;
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if(!r.ok){const d=await r.json();throw Error(d.error||('HTTP '+r.status))}return r}
+function send(e){queue=queue.then(()=>api('/input',e)).catch(e=>{error.textContent=e.message});return queue}
+const codes={Escape:1,Digit1:2,Digit2:3,Digit3:4,Digit4:5,Digit5:6,Digit6:7,Digit7:8,Digit8:9,Digit9:10,Digit0:11,Minus:12,Equal:13,Backspace:14,Tab:15,KeyQ:16,KeyW:17,KeyE:18,KeyR:19,KeyT:20,KeyY:21,KeyU:22,KeyI:23,KeyO:24,KeyP:25,BracketLeft:26,BracketRight:27,Enter:28,ControlLeft:29,KeyA:30,KeyS:31,KeyD:32,KeyF:33,KeyG:34,KeyH:35,KeyJ:36,KeyK:37,KeyL:38,Semicolon:39,Quote:40,Backquote:41,ShiftLeft:42,Backslash:43,KeyZ:44,KeyX:45,KeyC:46,KeyV:47,KeyB:48,KeyN:49,KeyM:50,Comma:51,Period:52,Slash:53,ShiftRight:54,AltLeft:56,Space:57,CapsLock:58,F1:59,F2:60,F3:61,F4:62,F5:63,F6:64,F7:65,F8:66,F9:67,F10:68,F11:87,F12:88,ControlRight:97,AltRight:100,Home:102,ArrowUp:103,PageUp:104,ArrowLeft:105,ArrowRight:106,End:107,ArrowDown:108,PageDown:109,Insert:110,Delete:111,MetaLeft:125,MetaRight:126};
+const locked=()=>document.pointerLockElement===screen;
+const active=()=>locked()||fallback;
+function controlLabel(){document.querySelector('#control').textContent=active()?'停止控制 · Esc 退出':'開始鍵鼠控制'}
+function stopControl(){fallback=false;dragging=false;dx=dy=0;if(locked())document.exitPointerLock();send({type:'release'});controlLabel()}
+document.querySelector('#control').onclick=async()=>{if(active()){stopControl();return}screen.focus();try{await screen.requestPointerLock()}catch(e){fallback=true;document.querySelector('#modehint').textContent='觸控板模式已啟用：在桌面畫面內移動與點擊，並以 Linux 游標位置為準。按 Esc 或「停止控制」退出。';controlLabel()}};
+document.addEventListener('pointerlockchange',()=>{dx=dy=0;send({type:'release'});controlLabel()});
+for(const name of ['keydown','keyup'])document.addEventListener(name,e=>{if(!active()||(!locked()&&document.activeElement!==screen))return;if(e.code==='Escape'){stopControl();return}e.preventDefault();if(codes[e.code]&&!e.repeat)send({type:'key',code:codes[e.code],down:name==='keydown'})});
+document.addEventListener('mousemove',e=>{if(locked()||(fallback&&(e.target===screen||dragging))){dx+=e.movementX;dy+=e.movementY}});
+function flushMove(){if(active()&&(dx||dy)){send({type:'move',dx:Math.max(-2048,Math.min(2048,dx)),dy:Math.max(-2048,Math.min(2048,dy))});dx=dy=0}}
+setInterval(flushMove,45);
+for(const name of ['mousedown','mouseup'])document.addEventListener(name,e=>{if((locked()||(fallback&&(e.target===screen||dragging)))&&e.button<3){e.preventDefault();screen.focus();flushMove();dragging=name==='mousedown';send({type:'button',button:e.button,down:name==='mousedown'})}});
+document.addEventListener('contextmenu',e=>{if(locked()||(fallback&&e.target===screen))e.preventDefault()});
+document.addEventListener('wheel',e=>{if(locked()||(fallback&&e.target===screen)){e.preventDefault();send({type:'wheel',value:e.deltaY>0?-1:1})}},{passive:false});
+window.addEventListener('blur',stopControl);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopControl()});
+setInterval(()=>{if(!document.hidden)send({type:'pulse'})},1000);
+document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'恢復畫面':'暫停畫面'};
+document.querySelector('#full').onclick=()=>document.querySelector('main').requestFullscreen().catch(e=>error.textContent=e.message);
+async function video(){if(paused||document.hidden){setTimeout(video,1000);return}let reader;try{const r=await api('/stream');reader=r.body.getReader();let buffer=new Uint8Array(0),count=0,last=performance.now();async function exact(size){while(buffer.length<size){const chunk=await reader.read();if(chunk.done)throw Error('串流已中斷');const merged=new Uint8Array(buffer.length+chunk.value.length);merged.set(buffer);merged.set(chunk.value,buffer.length);buffer=merged}const result=buffer.slice(0,size);buffer=buffer.slice(size);return result}while(true){const header=await exact(28),size=new DataView(header.buffer).getUint32(0);if(size===0){status.textContent='已連線 · 等待畫面變更';continue}if(size<4||size>16777216)throw Error('無效的串流畫面');const data=await exact(size);if(paused||document.hidden)break;const url=URL.createObjectURL(new Blob([data],{type:'image/jpeg'})),decoded=new Image();decoded.src=url;await decoded.decode();screen.src=url;if(lastURL)URL.revokeObjectURL(lastURL);lastURL=url;count++;const now=performance.now();if(now-last>1000){status.textContent='已連線 · '+decoded.naturalWidth+' × '+decoded.naturalHeight+' · '+(count*1000/(now-last)).toFixed(1)+' FPS';count=0;last=now;error.textContent=''}}}catch(e){error.textContent=e.message;status.textContent='重新連線中…'}finally{if(reader)await reader.cancel().catch(()=>{});setTimeout(video,1000)}}video();
+</script></html>
