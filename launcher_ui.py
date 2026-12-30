@@ -61,7 +61,7 @@ class LauncherUI:
     def __init__(self,adb_call,display_code):
         self.adb_call,self.display_code=adb_call,display_code
         self.root=tk.Tk();self.root.title('Linux Remote '+APP_VERSION+' — USB 連線')
-        self.root.geometry('700x580');self.root.minsize(660,560)
+        self.root.geometry('720x650');self.root.minsize(680,620)
         self.closed=False;self.cancelled=False;self.running=False;self.connecting=False
         self.result=None;self.pending=None;self.fps_update=None;self.generation=0
         self.jobs=queue.Queue();self.boards=[];self.outputs=[];self.current=None
@@ -84,14 +84,17 @@ class LauncherUI:
         self.board=tk.StringVar();self.screen=tk.StringVar();self.fps=tk.StringVar(value=self.preferences.get('fps','30')+' FPS')
         if self.fps.get() not in ('30 FPS','60 FPS'):self.fps.set('30 FPS')
         self.quality=tk.StringVar(value='原始解析度' if self.preferences.get('max_size')=='0' else '省負載 720p')
+        self.audio=tk.StringVar(value='靜音' if self.preferences.get('audio')=='False' else '播放裝置聲音')
         grid=ttk.Frame(frame);grid.pack(fill='x');grid.columnconfigure(1,weight=1)
         self.combos=[]
-        for row,(label,variable) in enumerate((('USB 裝置',self.board),('顯示螢幕',self.screen),('更新率上限',self.fps),('遠端畫質',self.quality))):
+        for row,(label,variable) in enumerate((('USB 裝置',self.board),('顯示螢幕',self.screen),('更新率上限',self.fps),('遠端畫質',self.quality),('音訊',self.audio))):
             ttk.Label(grid,text=label).grid(row=row,column=0,sticky='w',padx=(0,16),pady=9)
             combo=ttk.Combobox(grid,textvariable=variable,state='readonly')
             combo.grid(row=row,column=1,sticky='ew',pady=9);self.combos.append(combo)
         self.combos[2]['values']=('60 FPS','30 FPS')
         self.combos[3]['values']=('省負載 720p','原始解析度')
+        self.combos[4]['values']=('播放裝置聲音','靜音')
+        self.combos[4].bind('<<ComboboxSelected>>',lambda _:self.status.set('按「切換裝置／螢幕」重新連線套用音訊。') if self.running else None)
         self.combos[0].bind('<<ComboboxSelected>>',lambda _:self.load_outputs())
         self.combos[1].bind('<<ComboboxSelected>>',lambda _:self.screen_hint())
         self.combos[2].bind('<<ComboboxSelected>>',lambda _:self.change_fps())
@@ -126,8 +129,8 @@ class LauncherUI:
             except OSError as exc:messagebox.showerror('匯出失敗',str(exc),parent=self.root)
 
     def toggle_details(self):
-        if self.details.winfo_ismapped():self.details.pack_forget();self.root.geometry('700x580')
-        else:self.details.pack(fill='both',expand=True,pady=(10,0));self.root.geometry('700x760')
+        if self.details.winfo_ismapped():self.details.pack_forget();self.root.geometry('720x650')
+        else:self.details.pack(fill='both',expand=True,pady=(10,0));self.root.geometry('720x810')
 
     def diagnostic(self,text):
         self.detail_text.configure(state='normal');self.detail_text.delete('1.0','end')
@@ -219,7 +222,7 @@ class LauncherUI:
         index=self.combos[1].current()
         if 0<=index<len(self.outputs):
             if self.outputs[index]['card']=='android':
-                self.status.set('Android · 使用 scrcpy，請確認已授權 USB 偵錯。')
+                self.status.set('Android · 轉送音訊需 Android 11 以上，裝置本身可能靜音。')
                 return
             self.status.set('準備就緒，按「開始連線」即可使用。' if self.can_control(self.outputs[index]) else
                 '僅觀看 · 目前權限或螢幕配置不支援安全控制。')
@@ -229,7 +232,7 @@ class LauncherUI:
         if not 0<=board<len(self.boards) or not 0<=screen<len(self.outputs):return None
         output=self.outputs[screen]
         return dict(serial=self.boards[board][0]['serial'],platform=self.boards[board][1]['system'],display_id=output.get('display_id',0),drm_card=output['card'],connector=output['connector'],
-            fps=int(self.fps.get().split()[0]),view_only=not self.can_control(output),
+            audio=self.audio.get()=='播放裝置聲音',fps=int(self.fps.get().split()[0]),view_only=not self.can_control(output),
             max_size=0 if self.quality.get()=='原始解析度' else 1280)
 
     def remember(self,settings):

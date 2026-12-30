@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """ADB-only Weston screenshot remote. No third party Python modules required."""
 import argparse
+import subprocess
+import select
+import shutil
 import fcntl
 import hmac
 import json
@@ -336,6 +339,78 @@ class Remote:
                 raise ValueError('Unknown event')
 
 
+def monitor_command():
+    # Only inspect existing local sockets. Never autospawn a server or select a microphone.
+    if not shutil.which('pactl') or not shutil.which('parec'):
+        return None
+    sockets = [f'/run/user/{os.geteuid()}/pulse/native', '/run/pulse/native']
+    configured = os.environ.get('PULSE_SERVER','')
+    if configured.startswith('unix:/'):
+        sockets.insert(0, configured[5:])
+    for path in dict.fromkeys(sockets):
+        if not Path(path).is_socket():
+            continue
+        env = dict(os.environ, LC_ALL='C', PULSE_SERVER='unix:'+path)
+        def query(*args):
+            return subprocess.check_output(['pactl', *args], env=env, timeout=.7,
+                stderr=subprocess.DEVNULL, text=True)
+        try:
+            sink = next(line.split(':',1)[1].strip() for line in query('info').splitlines()
+                        if line.startswith('Default Sink:'))
+            source = sink+'.monitor'
+            if not any(line.split()[1:2]==[source] for line in query('list','short','sources').splitlines()):
+                continue
+            return (['parec','--raw','--device='+source,'--format=s16le','--rate=48000',
+                     '--channels=2','--latency-msec=40'], env)
+        except (OSError, subprocess.SubprocessError, StopIteration, ValueError):
+            continue
+    return None
+
+
+def stream_playback(client,remote):
+    if not getattr(remote,'audio_enabled',False):
+        return client.reply(403,b'{}')
+    if not remote.audio_lock.acquire(False):
+        return client.reply(409,b'{}')
+    child = None
+    try:
+        spec = monitor_command()
+        if not spec:
+            return client.reply(503,b'{}')
+        try:
+            child = subprocess.Popen(spec[0],env=spec[1],stdout=subprocess.PIPE,
+                                     stdin=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        except OSError:
+            return client.reply(503,b'{}')
+        client.send_response(200)
+        client.send_header('Content-Type','application/x-pcm-s16le')
+        client.send_header('Connection','close')
+        client.send_header('Cache-Control','no-store')
+        client.end_headers()
+        client.close_connection = True
+        client.connection.settimeout(1)
+        while not remote.stop.is_set() and remote.desktop_alive():
+            if not select.select([child.stdout],[],[],.25)[0]:
+                if select.select([client.connection],[],[],0)[0]:
+                    break
+                continue
+            block = os.read(child.stdout.fileno(),3840)
+            if not block:
+                break
+            client.wfile.write(block)
+    except OSError:
+        pass
+    finally:
+        try:
+            if child:
+                child.stdout.close()
+                child.terminate()
+                try:child.wait(timeout=1)
+                except subprocess.TimeoutExpired:child.kill();child.wait()
+        finally:
+            remote.audio_lock.release()
+
+
 def handler(remote):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -368,6 +443,7 @@ def handler(remote):
             if not self.authenticated():
                 return self.reply(401, b'{"error":"Unauthorized"}')
             remote.clients = time.monotonic()
+            if self.path == '/audio':return stream_playback(self,remote)
             if self.path == '/stream':
                 remote.video_until=time.monotonic()+2
                 self.send_response(200)
@@ -449,6 +525,7 @@ def main():
     parser.add_argument('--port', type=int, default=0)
     parser.add_argument('--token-file', required=True)
     parser.add_argument('--port-file', required=True)
+    parser.add_argument('--audio',action='store_true')
     parser.add_argument('--view-only',action='store_true')
     parser.add_argument('--watch-pid',type=int)
     parser.add_argument('--drm-card')
@@ -460,6 +537,8 @@ def main():
     if len(token) < 32:
         raise ValueError('Token must have at least 32 characters')
     remote = Remote(token,Path(__file__).with_name('viewer.html').read_bytes(),args.drm_card,args.connector,args.fps,args.max_size,args.watch_pid,args.view_only)
+    remote.audio_enabled=args.audio
+    remote.audio_lock=threading.Lock()
     try:os.setpriority(os.PRIO_PROCESS,0,5)
     except OSError:pass
     server = ThreadingHTTPServer(('127.0.0.1', args.port), handler(remote))
@@ -476,6 +555,7 @@ def main():
                 remote.stop.set()
     finally:
         remote.stop.set()
+        if remote.audio_lock.acquire(timeout=2):remote.audio_lock.release()
         remote.worker.join(5)
         remote.thermal_worker.join(3)
         remote.input.close()

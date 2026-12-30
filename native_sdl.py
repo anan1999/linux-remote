@@ -13,6 +13,7 @@ from PIL import Image
 from stream_protocol import read_frame,ReconnectDelay
 from drm_capture import APP_VERSION
 from session_tools import health, LABELS
+from playback_audio import Playback, LABELS as AUDIO_LABELS
 from viewer_workers import InputMailbox, MediaWriter
 from native_jpeg import NativeJPEG
 from host_runtime import library_paths
@@ -54,7 +55,7 @@ SCANCODES.update(dict(zip(range(83,100),[69,98,55,74,78,96,79,80,81,75,76,77,71,
 SCANCODES.update(dict(zip(range(224,232),[29,42,56,125,97,54,100,126])))
 
 
-def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_file=None, runtime=None,ui=None,initial_fps=60,view_only=False,video_codec="jpeg",video_size=None,record_stream=None):
+def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_file=None, runtime=None,ui=None,initial_fps=60,view_only=False,video_codec="jpeg",video_size=None,record_stream=None,open_audio=None):
     bundle=Path(sys.executable).parent if getattr(sys,'frozen',False) else Path(__file__).parent
     bundle=Path(runtime) if runtime is not None else bundle
     dll,jpeg_dll=library_paths(bundle)
@@ -113,6 +114,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
     state.update(decode_error='', latest_arrival=None)
     last_present = pending_since = last_arrival = last_jpeg = None
     writer = MediaWriter()
+    playback = None
     retry_at = 0
     notice, notice_until = '', 0
 
@@ -252,6 +254,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
         if not metrics['accelerated']:raise RuntimeError('Hardware accelerated renderer required')
         texture=create_texture(renderer,0x16161804,1,width,height) # native RGB888/BGRX streaming texture
         if not texture:raise RuntimeError(get_error().decode())
+        playback = Playback(api,open_audio)
         for target in (sender,receiver,decoder,status_reader):
             worker=threading.Thread(target=target,daemon=True);worker.start();workers.append(worker)
         started=time.perf_counter();next_status=next_pulse=next_ui=0;event=Event()
@@ -259,6 +262,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
         while not stopped.is_set():
             now=time.perf_counter()
             if duration and now-started>=duration:break
+            if open_audio:playback.pump()
             arrival = state['latest_arrival']
             if arrival is not None and (last_arrival is None or arrival > last_arrival) and pending_since is None:
                 pending_since = arrival
@@ -367,6 +371,8 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
                 metrics['recording_drops']=writer.dropped
                 if status != 'ready':label=LABELS[status]
                 elif freshness>=2:label='已連線 · 靜態畫面 · '+control
+                metrics.update(audio_status=playback.state,audio_blocks=playback.count,audio_drops=playback.drops)
+                label+=' · '+AUDIO_LABELS[playback.state]
                 if writer.active:label+=' · REC'
                 if now<notice_until:label+=' · '+notice
                 metrics['health']=status
@@ -384,6 +390,7 @@ def run_viewer(request, open_stream, serial, first_frame, duration=0, metrics_fi
         for worker in workers:worker.join(4)
         try:request('/input',{'type':'release'})
         except Exception:pass
+        if playback:playback.close()
         if texture:destroy_texture(texture)
         if renderer:destroy_renderer(renderer)
         if window:destroy_window(window)

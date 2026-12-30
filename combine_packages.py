@@ -28,6 +28,8 @@ Ubuntu x64：雙擊 LinuxRemote-Ubuntu-x64（沒有 .exe 的檔案）
 不需要安裝 Python、編輯 JSON 或輸入指令。
 請保留整個資料夾，包括 _internal 與 _ubuntu，勿只複製啟動檔。
 
+音訊預設播放裝置聲音，可選靜音，重新連線後套用。Android 11 以上可轉送聲音。
+Linux 需要運作中的 PulseAudio 相容服務及 pactl、parec。F10 錄影不含音訊。
 Android 使用 scrcpy，需允許 USB 偵錯，無需 root。更改 FPS 後按切換裝置套用。
 以下快捷鍵適用於 Linux 桌面。
 F9 截圖，F10 開始或停止錄影。檔案在家目錄下的 LinuxRemote。

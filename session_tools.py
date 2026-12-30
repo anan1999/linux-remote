@@ -30,7 +30,7 @@ LABELS = dict(paused='已最小化', capture='板端擷取暫停', offline='USB 
 
 def export_report(path, metrics):
     keys = ('received_fps decoded_fps rendered_fps remote_temperature remote_cpu_percent '
-            'receive_to_present_ms width height video_reconnects input_errors decode_errors recording_drops '
+            'receive_to_present_ms width height video_reconnects input_errors decode_errors audio_blocks audio_drops recording_drops '
             'dropped_before_render dropped_before_decode heartbeats remote_capture_attempts '
             'remote_unchanged_frames').split()
     data = {k: round(metrics[k], 2) for k in keys

@@ -45,6 +45,7 @@ def main():
     parser.add_argument('--benchmark-seconds', type=int, default=0, help='Measure stream reception and input round trip')
     parser.add_argument('--fps',type=int,choices=(30,60),default=30)
     parser.add_argument('--max-size',type=int,choices=(0,1280),default=1280)
+    parser.add_argument('--no-audio',dest='audio',action='store_false')
     parser.add_argument('--view-only',action='store_true')
     if sys.stdout is None and '--version' in sys.argv[1:]:
         return
@@ -203,6 +204,7 @@ def run_session(args,info,root,adb,adb_call,runtime,ui=None):
         run('shell', 'chmod 600 ' + remote + '/token')
         command=['python3',remote+'/board_server.py','--port','0','--port-file',remote+'/port',
                  '--token-file',remote+'/token','--fps',str(args.fps),'--max-size',str(args.max_size)]
+        if args.audio and not (args.web or args.no_browser):command.append('--audio')
         if args.view_only:command.append('--view-only')
         compositor=str(info.get('weston_pid','')).strip()
         if compositor.isdecimal() and int(compositor)>1:
@@ -336,7 +338,11 @@ print('KERNEL_INPUT_PASS',flush=True)
         if not args.no_browser and not args.web:
             from native_sdl import run_viewer
             if ui:ui.connected()
-            return run_viewer(request,open_stream,args.serial,frame,args.duration,args.metrics_file,runtime,ui,args.fps,args.view_only)
+            def open_audio():
+                return urllib.request.urlopen(urllib.request.Request(url+'/audio',
+                    headers={'Authorization':'Bearer '+token}),timeout=3)
+            return run_viewer(request,open_stream,args.serial,frame,args.duration,args.metrics_file,runtime,ui,args.fps,args.view_only,
+                              open_audio=open_audio if args.audio else None)
         if not args.no_browser:
             webbrowser.open(url + '/#' + token)
         started = time.monotonic()

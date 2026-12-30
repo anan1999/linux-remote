@@ -11,7 +11,7 @@ Linux Remote captures the existing DRM display of a compatible ARM64 board. Keep
 | DRM/KMS → RGB + NV12 composition → JPEG | Authenticated loopback stream via ADB | TurboJPEG → SDL2 window |
 | Optional uinput keyboard and mouse | Control messages with a release watchdog | Board, display, resolution and FPS menus |
 
-## Try the 0.5.0 preview
+## Try the 0.6.0 preview
 
 [Download a portable build](https://github.com/anan1999/linux-remote/releases/latest) for your operating system. For the combined ZIP, extract the entire folder and open **LinuxRemote-Windows-x64.exe** or **LinuxRemote-Ubuntu-x64**. On Ubuntu, allow execution in the file properties if needed. Connect the USB data cable, authorize ADB, choose the board and active output, then click **開始連線**. The launcher is in Traditional Chinese. No configuration file is required.
 
@@ -29,7 +29,15 @@ Screenshots and recordings go to **LinuxRemote** in your home folder. Recording 
 
 ## Android and Linux in one launcher
 
-Connect an Android 5.0+ device with USB debugging enabled and accept its authorization prompt. The menu detects Android before trying any Linux commands. Choose the display, FPS ceiling and size, then connect. The portable ZIP includes scrcpy 3.3.1 in a separate directory. Android starts with audio off and uses scrcpy shortcuts. Apply new FPS or size settings by reconnecting. Android does not need root or Python. The Linux-only media buttons are disabled during Android sessions.
+Connect an Android 5.0+ device with USB debugging enabled and accept its authorization prompt. The menu detects Android before trying any Linux commands. Choose the display, FPS ceiling and size, then connect. The portable ZIP includes scrcpy 3.3.1 in a separate directory. Android uses scrcpy shortcuts. Apply new FPS or size settings by reconnecting. Android does not need root or Python. The Linux-only media buttons are disabled during Android sessions.
+
+## Live audio
+
+Choose **播放裝置聲音** (default) or **靜音** before connecting. Reconnect to apply changes. CLI users can pass `--no-audio`. Only device playback is requested. The microphone is never selected.
+
+- Android 11+ uses scrcpy output forwarding. Unlock Android 11 before connecting. Device speakers may go silent. Older versions or restricted apps may provide video only.
+- Linux uses `pactl` and `parec` on the board with an existing PulseAudio or PipeWire-Pulse default sink monitor. Raw stereo 48 kHz / 16-bit PCM adds about 192 kB/s. Applications bypassing the sound server may be silent. Missing audio does not block video. The native viewer uses a separate bounded queue. Browser mode and F10 recordings remain silent.
+- For diagnostics, check that the board has a running sound server and a monitor matching its default sink. The app does not start services or change volume.
 
 ## Compatibility
 
@@ -54,6 +62,8 @@ Hardware H.264 is experimental and outside the standard launcher. The earlier 25
 Android 手機、Android 開發板和 Linux 桌面皆可連線。Android 請開啟 USB 偵錯並授權，透過內附 scrcpy 操作，不需 root。調整 FPS 或解析度後按「切換裝置／螢幕」重新套用。以下為 Linux 操作方式。
 
 將開發板的 Linux 桌面透過 USB 顯示在 Windows 或 Ubuntu，可直接操作自己的 AP。[下載可攜版](https://github.com/anan1999/linux-remote/releases/latest)，建置步驟見 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
+音訊預設「播放裝置聲音」，可選「靜音」，重新連線後生效。Android 11 以上可轉送聲音，裝置端可能靜音。Linux 需有可用的 PulseAudio 播放監聽來源。F10 錄影仍為無聲。
 
 1. 完整解壓可攜包，插上 USB 資料線，確認已授權 ADB。
 2. 雙擊符合電腦系統的啟動檔，選板子、螢幕、更新率與解析度，按「開始連線」。
