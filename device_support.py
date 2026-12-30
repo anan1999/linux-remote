@@ -100,7 +100,9 @@ def resolve_runtime(bundle, explicit=None):
 
 def validate_probe(info):
     reasons=[]
-    if info.get('system')!='Linux' or info.get('android_sdk'):reasons.append('not a Linux desktop target (Android is unsupported)')
+    if info.get('system')=='Android':
+        return [] if str(info.get('android_sdk')).isdigit() and int(info['android_sdk'])>=21 else ['Android 5.0+ required']
+    if info.get('system')!='Linux' or info.get('android_sdk'):reasons.append('Inconsistent Linux probe')
     if info.get('machine') not in ('aarch64','arm64'):reasons.append('Linux AArch64 required by the bundled capture helper')
     if info.get('libc') and info['libc'][0] and info['libc'][0]!='glibc':reasons.append('glibc required by the bundled capture helper')
     if info.get('uid')!=0 and not info.get('drm_access'):reasons.append('DRM access denied for this ADB user')
@@ -117,7 +119,7 @@ def validate_probe(info):
 
 def probe_device(adb_call, serial):
     android=adb_call('-s',serial,'shell','getprop ro.build.version.sdk',check=False)
-    if android.stdout.strip().isdigit():raise RuntimeError('Android is unsupported; use the original scrcpy for this device')
+    if android.stdout.strip().isdigit():return dict(system='Android',android_sdk=android.stdout.strip())
     result=adb_call('-s',serial,'shell','python3 -c '+shlex.quote(PROBE),check=False)
     if result.returncode:raise RuntimeError('Python 3 capability probe failed; install Python 3 on the Linux board')
     try:return json.loads(result.stdout.strip())
@@ -139,10 +141,10 @@ def discover(adb_call, selected=None, choose=None):
             else:compatible.append((device,info))
         except (RuntimeError,OSError) as exc:rejected.append(device['serial']+': '+str(exc))
     if not compatible:
-        raise RuntimeError('No compatible Linux board.\n'+'\n'.join(rejected or ['No ADB devices connected. Check USB cable, drivers and ADB authorization.']))
+        raise RuntimeError('No compatible Android or Linux device.\n'+'\n'.join(rejected or ['No ADB devices connected. Check USB cable, drivers and ADB authorization.']))
     if len(compatible)>1:
         if not choose:
-            raise RuntimeError('Multiple compatible Linux boards; specify --serial:\n'+'\n'.join(d['serial'] for d,_ in compatible))
+            raise RuntimeError('Multiple compatible Android or Linux devices; specify --serial:\n'+'\n'.join(d['serial'] for d,_ in compatible))
         serial=choose([d for d,_ in compatible])
         compatible=[pair for pair in compatible if pair[0]['serial']==serial]
         if len(compatible)!=1:raise RuntimeError('No Linux board selected')

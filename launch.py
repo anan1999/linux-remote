@@ -17,6 +17,7 @@ import urllib.request
 import webbrowser
 from device_support import discover, resolve_adb, resolve_runtime, probe_device,restore_forward
 from drm_capture import APP_VERSION
+from android_backend import run_android, executable
 
 
 def dialog_available():
@@ -31,6 +32,7 @@ def main():
     parser.add_argument('--config', type=Path, help='Optional JSON settings file')
     parser.add_argument('--runtime-dir', help='Optional directory containing SDL2.dll and turbojpeg.dll')
     parser.add_argument('--drm-card', help='DRM card path; auto-detect when omitted')
+    parser.add_argument('--display-id',type=int,default=0)
     parser.add_argument('--connector', help='Output connector, e.g. DSI-1 / HDMI-A-1 / DP-1')
     parser.add_argument('--port', type=int, help='Windows TCP port; default automatically allocated')
     parser.add_argument('--diagnose', action='store_true', help='Read-only board capability check; no deployment')
@@ -76,7 +78,6 @@ def main():
     if interactive:
         from launcher_ui import LauncherUI,Cancelled
         ui=LauncherUI(adb_call,(root/'display_probe.py').read_text(encoding='utf-8-sig'))
-        runtime=resolve_runtime(bundle,args.runtime_dir)
         choice=None
         try:
             while not ui.closed:
@@ -89,7 +90,13 @@ def main():
                 try:
                     args.serial,info=discover(adb_call,args.serial)
                     ui.check_cancel()
-                    action=run_session(args,info,root,adb,adb_call,runtime,ui)
+                    if info['system']!=choice['platform']:
+                        raise RuntimeError('裝置類型已變更，請重新整理。')
+                    if info['system']=='Android':
+                        action=run_android(args,adb,bundle,ui)
+                    else:
+                        runtime=resolve_runtime(bundle,args.runtime_dir)
+                        action=run_session(args,info,root,adb,adb_call,runtime,ui)
                 except Cancelled:pass
                 except Exception as exc:ui.error(exc)
                 finally:
@@ -102,14 +109,19 @@ def main():
         finally:ui.destroy()
         return
     args.serial,info=discover(adb_call,args.serial)
+    if info['system']=='Android' and args.diagnose:info['scrcpy']=executable(bundle).name
     if args.diagnose:
         report=json.dumps({'serial':args.serial,'capabilities':info,
-            'note':'Read-only preflight passed; actual DRM format and capture require a normal connection.'},indent=2)
+            'note':'Read-only preflight passed. Actual mirroring requires a connection.'},indent=2)
         print(report)
         if dialog_available() and sys.stdout is None:
             from tkinter import messagebox
             messagebox.showinfo('Linux remote capability check',report)
         return
+    if info['system']=='Android':
+        if any((args.web,args.no_browser,args.drm_card,args.connector,args.benchmark_seconds,args.verify_input,args.save_frame,args.metrics_file)):
+            parser.error('Linux capture options are unavailable for Android')
+        return run_android(args,adb,bundle)
     if args.drm_card and args.drm_card not in info['cards']:
         raise RuntimeError('Requested DRM card was not found: '+args.drm_card)
     runtime=None

@@ -13,6 +13,7 @@ from tkinter import ttk, filedialog, messagebox
 from session_tools import export_report
 from device_support import parse_devices,probe_device,validate_probe
 from drm_capture import APP_VERSION
+from android_backend import displays
 
 
 class Cancelled(Exception):pass
@@ -46,7 +47,7 @@ def friendly_error(message):
         ('root ADB','板端 ADB 需要 root 權限；請由板子的管理者啟用。'),
         ('Python 3','板端需要 Python 3.7 以上；Windows 不需要安裝 Python。'),
         ('AArch64','目前支援 Linux ARM64 板子；此裝置的 CPU 架構不相容。'),
-        ('Android','此工具用於 Linux 板子，Android 請使用原本的 scrcpy。'),
+        ('Android 5.0+','Android 需 5.0 或更新版本。'),
         ('Multiple hardware layers','此螢幕使用多個硬體影像層，暫時無法完整擷取。'),
         ('Non-linear','此螢幕的影像格式目前不支援，請選擇其他螢幕。'),
         ('libjpeg','板端缺少相容的 libjpeg.so.62。'),('libdrm','板端缺少相容的 libdrm.so.2。'),
@@ -78,14 +79,14 @@ class LauncherUI:
         style.map('Action.TButton',background=[('disabled','#d9e3ea'),('active','#00554f')])
         style.configure('TCombobox',padding=5)
         frame=ttk.Frame(self.root,padding=24);frame.pack(fill='both',expand=True)
-        ttk.Label(frame,text='Linux Remote',font=('Segoe UI',22,'bold')).pack(anchor='w')
+        ttk.Label(frame,text='Linux Remote  ·  Android + Linux',font=('Segoe UI',22,'bold')).pack(anchor='w')
         ttk.Label(frame,text='USB  /  ADB     '+APP_VERSION+'     ·     預設 720p，依負載與溫度調整更新率。',foreground='#006b63').pack(anchor='w',pady=(3,20))
         self.board=tk.StringVar();self.screen=tk.StringVar();self.fps=tk.StringVar(value=self.preferences.get('fps','30')+' FPS')
         if self.fps.get() not in ('30 FPS','60 FPS'):self.fps.set('30 FPS')
         self.quality=tk.StringVar(value='原始解析度' if self.preferences.get('max_size')=='0' else '省負載 720p')
         grid=ttk.Frame(frame);grid.pack(fill='x');grid.columnconfigure(1,weight=1)
         self.combos=[]
-        for row,(label,variable) in enumerate((('Linux 板子',self.board),('顯示螢幕',self.screen),('更新率上限',self.fps),('遠端畫質',self.quality))):
+        for row,(label,variable) in enumerate((('USB 裝置',self.board),('顯示螢幕',self.screen),('更新率上限',self.fps),('遠端畫質',self.quality))):
             ttk.Label(grid,text=label).grid(row=row,column=0,sticky='w',padx=(0,16),pady=9)
             combo=ttk.Combobox(grid,textvariable=variable,state='readonly')
             combo.grid(row=row,column=1,sticky='ew',pady=9);self.combos.append(combo)
@@ -107,7 +108,7 @@ class LauncherUI:
         self.record=ttk.Button(tools,text='錄影  F10',command=lambda:self.media('record'),state='disabled')
         self.record.pack(side='left',padx=8)
         ttk.Button(tools,text='匯出匿名診斷',command=self.export).pack(side='right')
-        self.stats=tk.StringVar(value='F11 全螢幕    Esc 釋放控制    F8 切換更新率    檔案存於家目錄的 LinuxRemote')
+        self.stats=tk.StringVar(value='Android 使用 scrcpy    ·    Linux 使用 DRM    ·    USB / ADB')
         ttk.Label(frame,textvariable=self.stats,foreground='#006b63',wraplength=600).pack(anchor='w',pady=5)
         self.details=ttk.Frame(frame);self.detail_text=tk.Text(self.details,height=7,wrap='word',state='disabled')
         self.detail_text.pack(fill='both',expand=True)
@@ -167,7 +168,10 @@ class LauncherUI:
         self.generation+=1;self.outputs=[];self.combos[1]['values']=();self.screen.set('正在讀取螢幕…')
         self.connect_button.configure(state='disabled');self.status.set('正在讀取板子的顯示輸出…')
         serial=self.boards[index][0]['serial']
+        android=self.boards[index][1]['system']=='Android'
         def read():
+            if android:
+                return displays(self.adb_call('-s',serial,'shell','dumpsys display',check=False).stdout)
             result=self.adb_call('-s',serial,'shell','python3 -c '+shlex.quote(self.display_code))
             return json.loads(result.stdout)
         self.thread('outputs',read)
@@ -182,14 +186,14 @@ class LauncherUI:
             if kind=='boards':
                 self.boards,errors=value
                 labels=[]
-                for device,_ in self.boards:
+                for device,info in self.boards:
                     metadata=dict(part.split(':',1) for part in device['description'].split() if ':' in part)
-                    model=metadata.get('model',metadata.get('product','Linux 板子')).replace('_',' ')
-                    labels.append(model+'  ·  '+device['serial'])
+                    model=metadata.get('model',metadata.get('product','USB 裝置')).replace('_',' ')
+                    labels.append(info['system']+'  ·  '+model+'  ·  '+device['serial'])
                 self.combos[0]['values']=tuple(labels)
                 self.diagnostic('\n'.join(errors) or '裝置能力檢查通過。')
                 if not self.boards:
-                    self.board.set('尚未找到可用的 Linux 板');self.screen.set('請先連接板子')
+                    self.board.set('尚未找到可用的裝置');self.screen.set('請先連接板子')
                     self.status.set(friendly_error('\n'.join(errors)) if errors else '請插入 USB，完成板端 ADB 授權後按「重新整理」。')
                 else:
                     preferred=self.current['serial'] if self.current else self.preferences.get('serial')
@@ -197,7 +201,7 @@ class LauncherUI:
                     self.combos[0].current(index);self.load_outputs()
             elif kind=='outputs':
                 self.outputs=value
-                self.combos[1]['values']=tuple(o['connector']+'  ·  '+str(o['width'])+' × '+str(o['height'])+
+                self.combos[1]['values']=tuple(o['connector']+('  ·  '+str(o['width'])+' × '+str(o['height']) if o['width'] else '  ·  預設')+
                     ('  ·  '+Path(o['card']).name if len({x['card'] for x in value})>1 else '') for o in value)
                 if not value:self.screen.set('沒有啟用的螢幕');self.status.set('請先啟動板上的 AP／桌面，並確認螢幕輸出已啟用。')
                 else:
@@ -208,11 +212,15 @@ class LauncherUI:
 
     def can_control(self,output):
         info=self.boards[self.combos[0].current()][1]
+        if info['system']=='Android':return True
         return info.get('uid')==0 and info.get('uinput') and input_safe(self.outputs,output)
 
     def screen_hint(self):
         index=self.combos[1].current()
         if 0<=index<len(self.outputs):
+            if self.outputs[index]['card']=='android':
+                self.status.set('Android · 使用 scrcpy，請確認已授權 USB 偵錯。')
+                return
             self.status.set('準備就緒，按「開始連線」即可使用。' if self.can_control(self.outputs[index]) else
                 '僅觀看 · 目前權限或螢幕配置不支援安全控制。')
 
@@ -220,7 +228,7 @@ class LauncherUI:
         board,screen=self.combos[0].current(),self.combos[1].current()
         if not 0<=board<len(self.boards) or not 0<=screen<len(self.outputs):return None
         output=self.outputs[screen]
-        return dict(serial=self.boards[board][0]['serial'],drm_card=output['card'],connector=output['connector'],
+        return dict(serial=self.boards[board][0]['serial'],platform=self.boards[board][1]['system'],display_id=output.get('display_id',0),drm_card=output['card'],connector=output['connector'],
             fps=int(self.fps.get().split()[0]),view_only=not self.can_control(output),
             max_size=0 if self.quality.get()=='原始解析度' else 1280)
 
@@ -260,10 +268,12 @@ class LauncherUI:
         self.status.set('正在建立連線，請稍候…');self.root.update()
 
     def connected(self):
-        self.shot.configure(state='normal');self.record.configure(state='normal')
+        android=self.current['platform']=='Android'
+        self.stats.set('Android · Alt + F 全螢幕，變更畫質或 FPS 後請按切換裝置／螢幕。' if android else 'Linux · F9 截圖，F10 錄影，F11 全螢幕')
+        for button in (self.shot,self.record):button.configure(state='disabled' if android else 'normal')
         self.connecting=False;self.running=True
         for combo in self.combos:combo.configure(state='readonly')
-        self.refresh_button.configure(state='normal');self.connect_button.configure(state='normal',text='切換板子／螢幕')
+        self.refresh_button.configure(state='normal');self.connect_button.configure(state='normal',text='切換裝置／螢幕')
         self.disconnect_button.configure(state='normal',text='中斷連線')
 
     def ended(self):
@@ -273,6 +283,7 @@ class LauncherUI:
         for combo in self.combos:combo.configure(state='readonly')
         self.refresh_button.configure(state='normal');self.connect_button.configure(state='normal',text='開始連線')
         self.disconnect_button.configure(state='disabled',text='中斷連線')
+        self.stats.set('選擇 Android 或 Linux 裝置後開始連線。')
         self.status.set('連線已結束，可重新選擇板子與螢幕。')
 
     def disconnect(self):

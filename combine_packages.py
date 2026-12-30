@@ -4,6 +4,7 @@ import shutil
 import stat
 import tarfile
 import zipfile
+from bundle_android import bundle_android
 import hashlib
 import json
 import subprocess
@@ -17,16 +18,18 @@ QUICKSTART=f'''Linux Remote — Windows / Ubuntu USB 版
 版本 {VERSION}：預設省負載 720p、30 FPS 上限；可用選單改為原始解析度。
 更新後請關閉舊的遠端視窗，再開啟新版；視窗標題應顯示 {VERSION}。
 
-請先完整解壓縮，再插上 Linux 板子的 USB。
+請先完整解壓縮，再插上 Android 或 Linux 裝置的 USB。
 
 Windows 10/11 x64：雙擊 LinuxRemote-Windows-x64.exe
 Ubuntu x64：雙擊 LinuxRemote-Ubuntu-x64（沒有 .exe 的檔案）
 
-選擇「Linux 板子」、「顯示螢幕」、「60 / 30 FPS」，按「開始連線」。
+選擇「USB 裝置」、「顯示螢幕」、「60 / 30 FPS」，按「開始連線」。
 連線期間可調整 FPS，或切換板子／螢幕。關閉視窗會清理連線。
 不需要安裝 Python、編輯 JSON 或輸入指令。
 請保留整個資料夾，包括 _internal 與 _ubuntu，勿只複製啟動檔。
 
+Android 使用 scrcpy，需允許 USB 偵錯，無需 root。更改 FPS 後按切換裝置套用。
+以下快捷鍵適用於 Linux 桌面。
 F9 截圖，F10 開始或停止錄影。檔案在家目錄下的 LinuxRemote。
 Esc 釋放鍵鼠，點擊畫面恢復控制；F11 全螢幕；F8 切換 30/60 FPS。
 多螢幕的次螢幕目前僅供觀看，避免鍵鼠誤操作主螢幕。
@@ -41,7 +44,7 @@ Ubuntu 請解壓至使用者資料夾；若啟動檔無法執行，可在檔案�
 
 操作端：Windows 10/11 x64；Ubuntu 22.04 x64 已實測。
 Ubuntu 24.04 尚未實測，不支援 Ubuntu ARM64 操作端。
-板端仍需 Linux ARM64、ADB 與 DRM 權限、Python 3.7+、DRM / uinput 及相容函式庫。
+Linux 板端需 Linux ARM64、ADB 與 DRM 權限、Python 3.7+、DRM / uinput 及相容函式庫。
 其他板型需另外驗證；詳細條件見 TECHNICAL.md。
 '''
 
@@ -56,6 +59,7 @@ def main():
     (stage/'README.md').rename(stage/'TECHNICAL.md')
     (stage/'README.txt').write_text(QUICKSTART,encoding='utf-8-sig')
     modes={}
+    bundle_android(output,stage,modes)
     with tarfile.open(output/'ubuntu-portable.tar.gz','r:gz') as archive:
         for member in archive:
             parts=PurePosixPath(member.name).parts

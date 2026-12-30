@@ -18,6 +18,10 @@ Check the target dependencies using readelf -d. The expected JPEG soname is libj
 
 The diagnostic command prints identifiers locally. Avoid posting its raw output. To select a board for a bounded view-only check use python launch.py --serial SERIAL --view-only --duration 10 --metrics-file metrics.json. Use a trusted board and check the active display before and after each trial.
 
+## Android
+
+For source runs, put scrcpy 3.3.1 on PATH. For the combined portable build, download scrcpy-win64-v3.3.1.zip and scrcpy-linux-x86_64-v3.3.1.tar.gz from [upstream](https://github.com/Genymobile/scrcpy/releases/tag/v3.3.1) into outputs/ along with [LICENSE](https://raw.githubusercontent.com/Genymobile/scrcpy/v3.3.1/LICENSE) as LICENSE-scrcpy.txt. The packager verifies both archives before extracting the approved file list.
+
 ## Portable builds
 
 1. On Ubuntu x64 place the host libturbojpeg.so.0 in runtime/ and install system ADB, SDL2, Tk, Pillow and pip. Run python3 build_ubuntu.py. Archive with tar -C ubuntu-build/dist -czf ubuntu-portable.tar.gz LinuxRemote.

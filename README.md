@@ -1,6 +1,6 @@
 # Linux Remote
 
-**Mirror an embedded Linux desktop over USB. Control it from Windows or Ubuntu.**
+**Mirror Android or an embedded Linux desktop over USB. Control it from Windows or Ubuntu.**
 
 [繁體中文](#繁體中文) · [Build from source](DEVELOPMENT.md) · [MIT](LICENSE) · [Third-party components](THIRD_PARTY.md)
 
@@ -11,7 +11,7 @@ Linux Remote captures the existing DRM display of a compatible ARM64 board. Keep
 | DRM/KMS → RGB + NV12 composition → JPEG | Authenticated loopback stream via ADB | TurboJPEG → SDL2 window |
 | Optional uinput keyboard and mouse | Control messages with a release watchdog | Board, display, resolution and FPS menus |
 
-## Try the 0.4.1 preview
+## Try the 0.5.0 preview
 
 [Download a portable build](https://github.com/anan1999/linux-remote/releases/latest) for your operating system. For the combined ZIP, extract the entire folder and open **LinuxRemote-Windows-x64.exe** or **LinuxRemote-Ubuntu-x64**. On Ubuntu, allow execution in the file properties if needed. Connect the USB data cable, authorize ADB, choose the board and active output, then click **開始連線**. The launcher is in Traditional Chinese. No configuration file is required.
 
@@ -27,10 +27,14 @@ Use 720p / 30 FPS first. Original resolution preserves dimensions and uses lossy
 
 Screenshots and recordings go to **LinuxRemote** in your home folder. Recording reuses displayed JPEG frames with variable timestamps. A resolution change ends the recording. Disk writes run on a dedicated worker. If the eight-job queue fills, recording drops frames to keep the viewer responsive. Check available storage before recording. The diagnostics button exports local numeric counters and a status category, excluding raw logs, serials, screenshots and paths.
 
+## Android and Linux in one launcher
+
+Connect an Android 5.0+ device with USB debugging enabled and accept its authorization prompt. The menu detects Android before trying any Linux commands. Choose the display, FPS ceiling and size, then connect. The portable ZIP includes scrcpy 3.3.1 in a separate directory. Android starts with audio off and uses scrcpy shortcuts. Apply new FPS or size settings by reconnecting. Android does not need root or Python. The Linux-only media buttons are disabled during Android sessions.
+
 ## Compatibility
 
 * Windows x64 or Ubuntu x64 with a graphical session and SDL2 accelerated rendering. Ubuntu 22.04 is the reference Linux host. Other versions need validation.
-* Linux ARM64 target with Python 3.7+, glibc, libdrm.so.2, libjpeg.so.62, an active readable DRM output, writable temporary storage and authorized ADB. Android targets are unsupported.
+* Linux ARM64 target with Python 3.7+, glibc, libdrm.so.2, libjpeg.so.62, an active readable DRM output, writable temporary storage and authorized ADB. These requirements apply only to Linux targets.
 * Control requires root ADB and writable /dev/uinput. Non-root users with DRM device access can attempt view-only mode. Some kernels restrict framebuffer export even with device permissions. Linux Remote never runs adb root. Secondary or ambiguous outputs can be view-only.
 * Only connect trusted development devices. The helper is uploaded for the session. It listens on loopback, uses a random token and attempts cleanup on disconnect. A hard USB removal can prevent cleanup.
 * Linear RGB and supported NV12 layouts are handled. Protected, tiled, compressed or inaccessible planes can prevent capture. Small RGB cursor layers can be omitted. A board with a different BSP needs testing with actual moving video.
@@ -46,6 +50,8 @@ On a QTI Linux ARM64 board with a static 1280×720 preview, two 10-second view-o
 Hardware H.264 is experimental and outside the standard launcher. The earlier 25-second test decoded 960 frames and presented 460. No sustained 1080p60 claim is made.
 
 ## 繁體中文
+
+Android 手機、Android 開發板和 Linux 桌面皆可連線。Android 請開啟 USB 偵錯並授權，透過內附 scrcpy 操作，不需 root。調整 FPS 或解析度後按「切換裝置／螢幕」重新套用。以下為 Linux 操作方式。
 
 將開發板的 Linux 桌面透過 USB 顯示在 Windows 或 Ubuntu，可直接操作自己的 AP。[下載可攜版](https://github.com/anan1999/linux-remote/releases/latest)，建置步驟見 [DEVELOPMENT.md](DEVELOPMENT.md)。
 

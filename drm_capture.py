@@ -3,7 +3,7 @@ import ctypes as C
 import glob
 from pathlib import Path
 
-APP_VERSION='0.4.1'
+APP_VERSION='0.5.0'
 
 
 class CapturePacer:
