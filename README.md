@@ -13,7 +13,7 @@ Linux Remote captures the existing DRM display of a compatible ARM64 board. Keep
 
 ## Try the 0.6.0 preview
 
-[Download a portable build](https://github.com/anan1999/linux-remote/releases/latest) for your operating system. For the combined ZIP, extract the entire folder and open **LinuxRemote-Windows-x64.exe** or **LinuxRemote-Ubuntu-x64**. On Ubuntu, allow execution in the file properties if needed. Connect the USB data cable, authorize ADB, choose the board and active output, then click **開始連線**. The launcher is in Traditional Chinese. No configuration file is required.
+[Download one ZIP for Windows and Ubuntu (x64)](https://github.com/anan1999/linux-remote/releases/latest/download/LinuxRemote-Windows-Ubuntu-x64.zip). Extract the entire folder and open **LinuxRemote-Windows-x64.exe** or **LinuxRemote-Ubuntu-x64**. On Ubuntu, allow execution in the file properties if needed. Connect the USB data cable, authorize ADB, choose the board and active output, then click **開始連線**. The launcher is in Traditional Chinese. No configuration file is required.
 
 Use 720p / 30 FPS first. Original resolution preserves dimensions and uses lossy JPEG quality 85. The selected rate is a ceiling. Run a separate viewer per board. Only one capture session can own a board.
 
@@ -61,7 +61,7 @@ Hardware H.264 is experimental and outside the standard launcher. The earlier 25
 
 Android 手機、Android 開發板和 Linux 桌面皆可連線。Android 請開啟 USB 偵錯並授權，透過內附 scrcpy 操作，不需 root。調整 FPS 或解析度後按「切換裝置／螢幕」重新套用。以下為 Linux 操作方式。
 
-將開發板的 Linux 桌面透過 USB 顯示在 Windows 或 Ubuntu，可直接操作自己的 AP。[下載可攜版](https://github.com/anan1999/linux-remote/releases/latest)，建置步驟見 [DEVELOPMENT.md](DEVELOPMENT.md)。
+將開發板的 Linux 桌面透過 USB 顯示在 Windows 或 Ubuntu，可直接操作自己的 AP。[下載 Windows 與 Ubuntu 雙平台合併包（x64）](https://github.com/anan1999/linux-remote/releases/latest/download/LinuxRemote-Windows-Ubuntu-x64.zip)，建置步驟見 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 音訊預設「播放裝置聲音」，可選「靜音」，重新連線後生效。Android 11 以上可轉送聲音，裝置端可能靜音。Linux 需有可用的 PulseAudio 播放監聽來源。F10 錄影仍為無聲。
 

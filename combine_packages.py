@@ -89,7 +89,7 @@ def main():
     if not re.fullmatch('[0-9a-f]{40}',commit):raise ValueError('Invalid source SHA')
     (stage/'RELEASE.json').write_text(json.dumps({'version':VERSION,'source_commit':commit,
         'sha256':hashes},indent=2),encoding='utf-8')
-    destination=output/'LinuxRemote-Windows-Ubuntu.zip'
+    destination=output/'LinuxRemote-Windows-Ubuntu-x64.zip'
     with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
         for path in sorted(stage.rglob('*')):
             if not path.is_file():continue
